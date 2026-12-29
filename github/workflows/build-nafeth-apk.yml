@@ -1,0 +1,58 @@
+name: Build APK from nafeth.zip
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "nafeth.zip"
+      - ".github/workflows/build-nafeth-apk.yml"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify nafeth.zip exists
+        run: |
+          test -f nafeth.zip || (echo "nafeth.zip not found in repo root" && exit 1)
+
+      - name: Extract nafeth.zip
+        run: |
+          mkdir -p extracted_project
+          unzip -q nafeth.zip -d extracted_project
+          ls -la extracted_project
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Debug APK
+        run: |
+          PROJECT_DIR="extracted_project"
+          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
+            SUB_GRADLEW=$(find "$PROJECT_DIR" -maxdepth 3 -name "gradlew" | head -n 1)
+            if [ -n "$SUB_GRADLEW" ]; then
+              PROJECT_DIR=$(dirname "$SUB_GRADLEW")
+            else
+              echo "No gradlew found inside nafeth.zip. Check if it is an Android/Gradle project."
+              exit 1
+            fi
+          fi
+          chmod +x "$PROJECT_DIR/gradlew"
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nafeth-debug-apk
+          path: extracted_project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
